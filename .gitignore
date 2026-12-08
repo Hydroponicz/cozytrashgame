@@ -1,0 +1,18 @@
+# Godot 4+
+.godot/
+/android/
+
+# .NET
+.mono/
+bin/
+obj/
+*.user
+mono_crash.*.json
+data_*/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vs/
+.vscode/
+.idea/
