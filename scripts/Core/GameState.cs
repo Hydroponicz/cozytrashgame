@@ -36,15 +36,15 @@ public partial class GameState : Node
         },
         new()
         {
-            Id = UpgradeId.Reach, Name = "Long Grabber", Description = "Grab trash from further away.",
+            Id = UpgradeId.Reach, Name = "Long Grabber", Description = "The shaft telescopes further out.",
             Values = new[] { 2.6f, 3.2f, 3.9f, 4.7f, 5.6f }, Costs = new[] { 30, 75, 160, 320 },
             Format = v => $"{v:0.0} m",
         },
         new()
         {
-            Id = UpgradeId.Grip, Name = "Snappy Spring", Description = "Tongs pull trash in faster.",
+            Id = UpgradeId.Grip, Name = "Snappy Spring", Description = "Tongs shoot out and reel in faster.",
             Values = new[] { 7f, 10f, 14f, 19f }, Costs = new[] { 20, 60, 140 },
-            Format = v => $"{v:0} m/s",
+            Format = v => $"{v / 7f * 100f:0}% snap",
         },
         new()
         {

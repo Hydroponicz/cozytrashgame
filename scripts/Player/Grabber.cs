@@ -6,18 +6,28 @@ namespace CozyTrash;
 /// <summary>
 /// Grab / hold / throw / bag logic plus all the viewmodel juice for the tongs.
 /// Lives under the player camera.
+///
+/// A grab is a little three-beat move:
+///   1. Reach: the tongs swing toward the trash and the shaft telescopes out to it,
+///      jaws wide open (with a tiny wind-up first).
+///   2. Chomp: the jaws snap shut on the trash where it lies, with a short pause,
+///      a squish, sparkles and a sound for the material.
+///   3. Reel in: the shaft retracts and the trash comes back dangling from the jaws.
 /// </summary>
 public partial class Grabber : Node3D
 {
+    enum State { Idle, Reaching, Holding, Returning }
+
     public PlayerController Player { get; set; }
     public BagView Bag { get; set; }
 
     public TrashItem Held { get; private set; }
     public TrashItem Hover { get; private set; }
-    public bool HoldingSnug => Held != null && !Held.IsPulling;
+    public bool HoldingSnug => Held != null;
+    public bool IsReaching => _state == State.Reaching;
     public Tongs Tongs => _tongs;
 
-    public event Action<TrashItem> Grabbed;     // item reached the jaws
+    public event Action<TrashItem> Grabbed;     // jaws closed on an item
     public event Action<TrashItem> Bagged;
     public event Action BagFullAttempt;
     public event Action<TrashItem> Thrown;
@@ -25,12 +35,25 @@ public partial class Grabber : Node3D
     static readonly Vector3 RestPos = new(0.24f, -0.27f, -0.1f);
     static readonly Vector3 RestRot = new(4f, 10f, 0f);
 
+    const float ChompPause = 0.09f;   // beat between jaws closing and reeling in
+    const float MaxReachTime = 0.9f;
+
     Camera3D _cam;
     Node3D _rig;
     Tongs _tongs;
     ShapeCast3D _cast;
     Vector3 _prevTip;
-    double _holdTime;
+
+    State _state = State.Idle;
+    TrashItem _target;
+    double _stateTime;
+    float _chompTimer;
+    bool _homeClicked = true;
+
+    // reach springs (critically damped)
+    float _ext, _extVel;
+    float _aim, _aimVel;
+    Vector3 _aimPoint = new(0, -0.3f, -2f); // in Grabber (camera) space
 
     // viewmodel springs
     float _punch, _punchVel;
@@ -58,9 +81,11 @@ public partial class Grabber : Node3D
     }
 
     float Reach => GameState.Instance.Value(UpgradeId.Reach);
-    float PullSpeed => GameState.Instance.Value(UpgradeId.Grip);
 
-    // ------------------------------------------------------------------ physics / input
+    /// <summary>Spring speed for the shaft. Comes from the "Snappy Spring" upgrade.</summary>
+    float ReachOmega => 9f + GameState.Instance.Value(UpgradeId.Grip) * 0.9f;
+
+    // ================================================================== physics / input
 
     public override void _PhysicsProcess(double delta)
     {
@@ -69,40 +94,47 @@ public partial class Grabber : Node3D
         var tipVel = ((tip - _prevTip) / Mathf.Max(dt, 0.0001f)).LimitLength(25f);
         _prevTip = tip;
 
-        if (Held != null && !IsInstanceValid(Held)) Held = null;
+        if (Held != null && !IsInstanceValid(Held)) { Held = null; SetState(State.Returning); }
         bool inputOn = Player != null && Player.InputEnabled && Input.MouseMode == Input.MouseModeEnum.Captured;
-
-        if (Held == null)
-        {
-            UpdateHover(inputOn);
-            if (inputOn && Input.IsActionJustPressed(GameInput.Grab))
-            {
-                if (Hover != null) StartGrab(Hover);
-                else EmptySnap();
-            }
-            if (Held == null && !Input.IsActionPressed(GameInput.Grab))
-                _tongs.JawTarget = Tongs.OpenAngle;
-            return;
-        }
-
-        // Holding something.
-        Held.SetAnchorVelocity(tipVel);
-        _holdTime += delta;
-
-        if (!inputOn) return;
-
         bool toggle = GameState.Instance.ToggleGrab;
-        if (toggle ? Input.IsActionJustPressed(GameInput.Grab) && _holdTime > 0.1 : !Input.IsActionPressed(GameInput.Grab))
+
+        switch (_state)
         {
-            Release(slipped: false);
-            return;
+            case State.Idle:
+            case State.Returning:
+                UpdateHover(inputOn);
+                if (inputOn && Input.IsActionJustPressed(GameInput.Grab))
+                {
+                    if (Hover != null) StartReach(Hover);
+                    else EmptySnap();
+                }
+                if (_state != State.Reaching && !Input.IsActionPressed(GameInput.Grab))
+                    _tongs.JawTarget = Tongs.OpenAngle;
+                break;
+
+            case State.Reaching:
+                if (!inputOn) break;
+                bool letGo = toggle ? Input.IsActionJustPressed(GameInput.Grab) && _stateTime > 0.1 : !Input.IsActionPressed(GameInput.Grab);
+                if (letGo) CancelReach(quiet: true);
+                break;
+
+            case State.Holding:
+                Held.SetAnchorVelocity(tipVel);
+                if (!inputOn) break;
+                bool release = toggle ? Input.IsActionJustPressed(GameInput.Grab) && _stateTime > 0.15 : !Input.IsActionPressed(GameInput.Grab);
+                if (release) { Release(slipped: false); break; }
+                float slipLimit = _ext > 0.1f ? 1.6f : 0.9f;
+                if (_chompTimer <= 0 && Held.GripError > slipLimit) { Release(slipped: true); break; }
+                if (Input.IsActionJustPressed(GameInput.Throw)) { Throw(); break; }
+                if (Input.IsActionJustPressed(GameInput.Interact)) TryBagHeld();
+                break;
         }
+    }
 
-        if (Held.IsPulling && _holdTime > 1.2) { Release(slipped: true); return; }
-        if (!Held.IsPulling && Held.GripError > 0.9f) { Release(slipped: true); return; }
-
-        if (Input.IsActionJustPressed(GameInput.Throw)) { Throw(); return; }
-        if (Input.IsActionJustPressed(GameInput.Interact)) TryBagHeld();
+    void SetState(State s)
+    {
+        _state = s;
+        _stateTime = 0;
     }
 
     void UpdateHover(bool inputOn)
@@ -112,6 +144,12 @@ public partial class Grabber : Node3D
         if (Hover != null && IsInstanceValid(Hover)) Hover.SetHighlighted(false);
         Hover = best;
         Hover?.SetHighlighted(true);
+    }
+
+    void ClearHover()
+    {
+        if (Hover != null && IsInstanceValid(Hover)) Hover.SetHighlighted(false);
+        Hover = null;
     }
 
     TrashItem FindTarget()
@@ -152,47 +190,62 @@ public partial class Grabber : Node3D
 
     static bool Grabbable(TrashItem t) => !t.IsCollecting && !t.IsHeld && !t.Claimed;
 
-    bool LineOfSight(PhysicsDirectSpaceState3D space, Vector3 from, TrashItem t)
+    static bool LineOfSight(PhysicsDirectSpaceState3D space, Vector3 from, TrashItem t)
     {
         var q = PhysicsRayQueryParameters3D.Create(from, t.GlobalPosition, Layers.World);
         return space.IntersectRay(q).Count == 0;
     }
 
-    // ------------------------------------------------------------------ actions
+    // ================================================================== actions
 
-    void StartGrab(TrashItem t)
+    void StartReach(TrashItem t)
     {
-        Hover?.SetHighlighted(false);
-        Hover = null;
-        Held = t;
-        _holdTime = 0;
-        t.Arrived += OnArrived;
-        t.BeginHold(_tongs.Tip, PullSpeed);
-        _tongs.JawTarget = Tongs.OpenAngle + 4f; // open wide in anticipation
-        _punchVel -= 2.2f;
-        Sfx.Play(Sound.Whoosh, -16f, 0.1f, 1.6f);
+        ClearHover();
+        _target = t;
+        SetState(State.Reaching);
+        _homeClicked = false;
+        _aimPoint = ToLocal(t.GripWorld);
+        _tongs.JawTarget = Tongs.WideAngle;    // open wide in anticipation
+        _tongs.Impulse(160f);
+        _extVel -= 1.2f;                       // tiny wind-up before the lunge
+        _punchVel += 1.2f;
+        Sfx.Play(Sound.Whoosh, -11f, 0.08f, 1.5f);
     }
 
-    void OnArrived(TrashItem t)
+    void CancelReach(bool quiet)
     {
-        t.Arrived -= OnArrived;
-        if (t != Held) return;
+        _target = null;
+        SetState(State.Returning);
+        _tongs.JawTarget = -2f;
+        _tongs.Impulse(-200f);
+        if (!quiet) Sfx.Play(Sound.Denied, -14f, 0f);
+        Sfx.Play(Sound.TongClack, -10f, 0.1f, 0.9f);
+    }
+
+    void Chomp(TrashItem t)
+    {
+        _target = null;
+        Held = t;
+        SetState(State.Holding);
+        _chompTimer = ChompPause;
+        t.BeginHold(_tongs.Tip);
+
         float closed = Mathf.RadToDeg(Mathf.Asin(Mathf.Clamp((t.Radius - 0.006f) / 0.1f, 0f, 0.4f)));
         _tongs.JawTarget = closed;
-        _tongs.Impulse(-260f);
-        _punchVel += 1.4f;
-        t.Squish(0.28f);
+        _tongs.Impulse(-320f);
+        _extVel = 0;
+        t.Squish(0.3f);
 
-        Sfx.Play(Sound.TongGrip, -4f);
+        Sfx.Play(Sound.TongGrip, -3f);
         Sfx.Play(t.Info.Sound switch
         {
             ImpactSound.Metal => Sound.CanCrunch,
             ImpactSound.Rustle => Sound.Rustle,
             ImpactSound.Plastic => Sound.PlasticBonk,
             _ => Sound.SoftTok,
-        }, -5f, 0.1f);
-        Fx.Burst(GetTree().CurrentScene, _tongs.Tip.GlobalPosition, new Color(1f, 0.92f, 0.6f), 10, 1.2f, 0.8f);
-        Player?.AddShake(0.12f);
+        }, -4f, 0.1f);
+        Fx.Burst(GetTree().CurrentScene, _tongs.Tip.GlobalPosition, new Color(1f, 0.92f, 0.6f), 12, 1.4f, 0.9f);
+        Player?.AddShake(0.14f);
         Grabbed?.Invoke(t);
     }
 
@@ -200,6 +253,7 @@ public partial class Grabber : Node3D
     {
         _tongs.JawTarget = -2f;
         _tongs.Impulse(-200f);
+        _extVel += 1.6f; // little poke forward
         Sfx.Play(Sound.TongClack, -6f, 0.1f);
     }
 
@@ -207,11 +261,11 @@ public partial class Grabber : Node3D
     {
         var t = Held;
         Held = null;
-        if (t == null || !IsInstanceValid(t)) return;
-        t.Arrived -= OnArrived;
-        t.EndHold();
+        SetState(State.Returning);
         _tongs.JawTarget = Tongs.OpenAngle;
         _tongs.Impulse(220f);
+        if (t == null || !IsInstanceValid(t)) return;
+        t.EndHold();
         if (slipped) Sfx.Play(Sound.TongClack, -10f, 0.1f, 0.8f);
     }
 
@@ -232,7 +286,7 @@ public partial class Grabber : Node3D
     void TryBagHeld()
     {
         var t = Held;
-        if (t == null || t.IsPulling) return;
+        if (t == null) return;
         if (!GameState.Instance.TryBag(t.Kind))
         {
             Sfx.Play(Sound.Denied, -8f, 0f);
@@ -241,6 +295,7 @@ public partial class Grabber : Node3D
             return;
         }
         Held = null;
+        SetState(State.Returning);
         _tongs.JawTarget = Tongs.OpenAngle;
         _tongs.Impulse(250f);
         var mouth = Bag?.Mouth;
@@ -253,41 +308,120 @@ public partial class Grabber : Node3D
         Bagged?.Invoke(t);
     }
 
-    // ------------------------------------------------------------------ viewmodel motion
+    // ================================================================== reach + viewmodel motion
+
+    /// <summary>Implicit critically-damped spring step (stable at any frame rate).</summary>
+    static void Spring(ref float x, ref float v, float target, float omega, float dt)
+    {
+        float f = 1f + 2f * dt * omega;
+        float oo = omega * omega;
+        float hoo = dt * oo;
+        float hhoo = dt * hoo;
+        float detInv = 1f / (f + hhoo);
+        float nx = (f * x + dt * v + hhoo * target) * detInv;
+        float nv = (v + hoo * (target - x)) * detInv;
+        x = nx;
+        v = nv;
+    }
 
     public override void _Process(double delta)
     {
         float dt = (float)delta;
         if (Player == null) return;
+        _stateTime += delta;
 
-        // punch spring (forward thrust on grab, recoil on throw)
+        // ---- base pose: sway, bob, punch --------------------------------------
         _punchVel += (-_punch * 220f - _punchVel * 14f) * dt;
         _punch += _punchVel * dt;
 
-        // sway: rig lags behind mouse look
         var look = Player.ConsumeLookDelta();
         var swayTarget = new Vector2(-look.X, -look.Y) * 0.06f;
         swayTarget = swayTarget.LimitLength(6f);
         _swayVel += ((swayTarget - _sway) * 180f - _swayVel * 16f) * dt;
         _sway += _swayVel * dt;
 
-        // walk bob
         var hv = new Vector2(Player.Velocity.X, Player.Velocity.Z).Length();
         float moving = Player.IsOnFloor() ? Mathf.Clamp(hv / 5f, 0f, 1.3f) : 0f;
         _bobT += dt * (4f + hv * 1.6f);
         var bob = new Vector3(Mathf.Sin(_bobT) * 0.012f, -Mathf.Abs(Mathf.Cos(_bobT)) * 0.014f, 0) * moving;
 
-        // tug: rig leans toward a dangling item, so you feel its weight
         var tugTarget = Vector3.Zero;
-        if (HoldingSnug && IsInstanceValid(Held))
+        if (Held != null && IsInstanceValid(Held) && _ext < 0.15f)
         {
             var local = _cam.GlobalBasis.Inverse() * (Held.GlobalPosition - _tongs.Tip.GlobalPosition);
             tugTarget = new Vector3(local.Y * 30f - Held.Mass * 12f, -local.X * 30f, 0).LimitLength(8f);
         }
         _tug = _tug.Lerp(tugTarget, 1f - Mathf.Exp(-dt * 10f));
 
-        _rig.Position = RestPos + bob + new Vector3(0, 0, -_punch * 0.06f);
-        _rig.RotationDegrees = RestRot + new Vector3(_sway.Y + _tug.X, _sway.X + _tug.Y, -_sway.X * 0.6f);
+        var rigPos = RestPos + bob + new Vector3(0, 0, -_punch * 0.06f);
+        var restRot = RestRot + new Vector3(_sway.Y + _tug.X, _sway.X + _tug.Y, -_sway.X * 0.6f);
+        var restQ = Basis.FromEuler(restRot * (Mathf.Pi / 180f)).GetRotationQuaternion();
+
+        // ---- reach state machine ----------------------------------------------
+        float extTarget = 0f, aimTarget = 0f, omega = ReachOmega;
+        if (_state == State.Reaching)
+        {
+            if (_target == null || !IsInstanceValid(_target) || !Grabbable(_target)
+                || _target.GlobalPosition.DistanceTo(_cam.GlobalPosition) > Reach + 0.75f
+                || _stateTime > MaxReachTime)
+            {
+                CancelReach(quiet: false);
+            }
+            else
+            {
+                _aimPoint = ToLocal(_target.GripWorld);
+                var d = _aimPoint - rigPos;
+                extTarget = Mathf.Max(0f, d.Length() - _tongs.BaseReach);
+                aimTarget = 1f;
+            }
+        }
+        else if (_state == State.Holding)
+        {
+            if (_chompTimer > 0)
+            {
+                // hold still for a beat after the jaws close: the "chomp"
+                _chompTimer -= dt;
+                extTarget = _ext;
+                aimTarget = _aim;
+                _extVel = _aimVel = 0;
+            }
+            else omega = ReachOmega * 0.6f; // reel in a little slower, trash swinging
+        }
+        else omega = ReachOmega * 0.8f;
+
+        Spring(ref _ext, ref _extVel, extTarget, omega, dt);
+        Spring(ref _aim, ref _aimVel, aimTarget, omega * 1.2f, dt);
+        _aim = Mathf.Clamp(_aim, 0f, 1f);
+
+        var q = restQ;
+        if (_aim > 0.001f)
+        {
+            var dir = _aimPoint - rigPos;
+            if (dir.LengthSquared() > 0.0001f)
+            {
+                var aimQ = Basis.LookingAt(dir.Normalized(), Vector3.Up).GetRotationQuaternion();
+                q = restQ.Slerp(aimQ, _aim);
+            }
+        }
+
+        _rig.Position = rigPos;
+        _rig.Quaternion = q;
+        _tongs.Extension = _ext;
+
+        // jaws reached the trash?
+        if (_state == State.Reaching && _target != null && IsInstanceValid(_target))
+        {
+            float err = _tongs.Tip.GlobalPosition.DistanceTo(_target.GripWorld);
+            if (err < 0.05f || (_stateTime > 0.45 && err < 0.15f))
+                Chomp(_target);
+        }
+
+        // satisfying little click when the shaft is back home
+        if (!_homeClicked && _state != State.Reaching && _ext < 0.03f && _aim < 0.1f)
+        {
+            _homeClicked = true;
+            if (Held != null) Sfx.Play(Sound.TongClack, -15f, 0.1f, 1.35f);
+        }
     }
 }
 

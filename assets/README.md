@@ -24,7 +24,7 @@ placeholder collision shape. Gameplay numbers (value, mass, bounce, wind) live i
 
 | File | Replaces | Notes |
 | --- | --- | --- |
-| `tongs.tscn` | The grabber viewmodel | Tongs point down **-Z** from the handle at the origin. Needs child `Node3D`s named `JawLeft`, `JawRight` (rotate around local Y to open), `Trigger` and `Tip` (where trash is held). |
+| `tongs.tscn` | The grabber viewmodel | Tongs point down **-Z** from the handle at the origin. Child `Node3D`s it looks for: `Head` (slides out along -Z as the shaft telescopes; put the jaws and tip inside it), `JawLeft` / `JawRight` (rotate around local Y to open), `Trigger`, `Tip` (where trash is held, required), and optionally `Telescope` (its Z scale is set to the extension in metres, so model it 1 m long along -Z). |
 | `trash_bag.tscn` | The bag at the bottom-left of the view | It's scaled up as the bag fills. |
 | `recycling_station.tscn` | The kiosk | Front faces **+Z**. The bins' catch areas and the interact zone are still added in code. |
 

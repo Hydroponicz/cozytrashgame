@@ -24,14 +24,10 @@ public partial class TrashItem : RigidBody3D
     public float Radius { get; set; } = 0.05f;
 
     public bool IsHeld => _anchor != null;
-    public bool IsPulling => _anchor != null && _pulling;
     public bool IsCollecting { get; private set; }
 
     /// <summary>Set the moment a bin catches it, before the (deferred) collect starts.</summary>
     public bool Claimed { get; set; }
-
-    /// <summary>Fired once when a pulled item reaches the tong jaws.</summary>
-    public event Action<TrashItem> Arrived;
 
     // Hold spring (per unit mass). Critically-ish damped, stable at 120 Hz.
     const float Stiffness = 700f;
@@ -40,8 +36,6 @@ public partial class TrashItem : RigidBody3D
 
     Node3D _anchor;
     Vector3 _anchorVel;
-    bool _pulling;
-    float _pullSpeed;
     float _lastSpeed;
     double _impactCooldown;
     double _kickCooldown;
@@ -99,11 +93,11 @@ public partial class TrashItem : RigidBody3D
 
     // ------------------------------------------------------------------ grabbing
 
-    public void BeginHold(Node3D anchor, float pullSpeed)
+    /// <summary>Start hanging from <paramref name="anchor"/> (the tong tip), which
+    /// should already be at the pinch point.</summary>
+    public void BeginHold(Node3D anchor)
     {
         _anchor = anchor;
-        _pulling = true;
-        _pullSpeed = pullSpeed;
         _anchorVel = Vector3.Zero;
         _savedAngularDamp = AngularDamp;
         AngularDamp = 3f;
@@ -118,11 +112,13 @@ public partial class TrashItem : RigidBody3D
     {
         if (_anchor == null) return;
         _anchor = null;
-        _pulling = false;
         AngularDamp = _savedAngularDamp;
         CanSleep = true;
         Sleeping = false;
     }
+
+    /// <summary>World position of the pinch point.</summary>
+    public Vector3 GripWorld => GlobalTransform * GripPoint;
 
     /// <summary>Distance between pinch point and tong tip (for break-away checks).</summary>
     public float GripError => _anchor == null ? 0 : (_anchor.GlobalPosition - GlobalTransform * GripPoint).Length();
@@ -135,22 +131,6 @@ public partial class TrashItem : RigidBody3D
         var target = _anchor.GlobalPosition;
         var grip = xf * GripPoint;
 
-        if (_pulling)
-        {
-            // Zip toward the jaws, tightening up as it gets close.
-            var to = target - grip;
-            float dist = to.Length();
-            var desired = (dist > 0.0001f ? to / dist : Vector3.Zero) * Mathf.Min(_pullSpeed, dist * 14f) + _anchorVel;
-            state.LinearVelocity = state.LinearVelocity.Lerp(desired, 0.3f);
-            state.AngularVelocity *= 0.92f;
-            if (dist < 0.07f)
-            {
-                _pulling = false;
-                CallDeferred(MethodName.EmitArrived);
-            }
-            return;
-        }
-
         // Spring-damper at the pinch point: gravity still acts on the centre of mass,
         // so the item hangs and swings naturally from the tongs.
         var r = grip - xf.Origin;
@@ -161,8 +141,6 @@ public partial class TrashItem : RigidBody3D
         if (state.AngularVelocity.Length() > 25f)
             state.AngularVelocity = state.AngularVelocity.Normalized() * 25f;
     }
-
-    void EmitArrived() => Arrived?.Invoke(this);
 
     // ------------------------------------------------------------------ feedback
 

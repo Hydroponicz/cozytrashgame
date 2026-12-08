@@ -45,7 +45,9 @@ recycling stand to get paid on the spot.
 - **Upgradeable bag** that stores trash. It visibly swells as it fills.
 - **Tongs / grabber: satisfying, with good physics.**
   - A sphere-cast aim assist highlights what you can reach.
-  - Trash zips to the jaws, which snap shut with an under-damped spring.
+  - The tongs swing toward the trash and the shaft telescopes out to it, after a
+    tiny wind-up. The jaws snap shut on the trash where it lies, pause for a short
+    "chomp", then reel back in with the trash dangling.
   - Held trash hangs from a spring at its pinch point, so it dangles, swings and
     bumps into things.
   - Grabbing adds squash-and-stretch, sparkles, a tiny camera kick and a sound for
@@ -80,7 +82,7 @@ Upgrades (`scripts/Core/GameState.cs`):
 
 - **Bigger Bag:** 10 → 55 slots
 - **Long Grabber:** reach 2.6 → 5.6 m
-- **Snappy Spring:** pull speed
+- **Snappy Spring:** how fast the tongs shoot out and reel in
 - **Comfy Shoes:** walk speed
 
 Trash keeps respawning out of sight (`scripts/Trash/TrashSpawner.cs`), and light
