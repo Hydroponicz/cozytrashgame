@@ -27,7 +27,7 @@ for how to drop in real models and sounds.
 | E (or F) while holding | Pop it in your bag |
 | Right Mouse while holding | Toss it |
 | E near the RECYCLE stand | Sell your bag and buy upgrades |
-| Esc / Tab | Menu (click-to-grab toggle, mouse sensitivity, reset) |
+| Esc / Tab | Menu (click-to-grab toggle, mouse sensitivity, brightness, anti-aliasing, upscaling, reset) |
 
 You can also throw or drop trash straight into the three bins in front of the
 recycling stand to get paid on the spot.
@@ -53,6 +53,18 @@ recycling stand to get paid on the spot.
   - The tongs sway with mouse look and lean toward the weight of what you're holding.
 - **Sell bags of trash.** Soda cans are worth the most. A completely full bag gets a
   15% bonus.
+
+## Graphics options
+
+Set these in the Esc menu. They are saved and applied in `scripts/Core/GraphicsSettings.cs`.
+
+- **Anti-aliasing:** Off, FXAA, SMAA, MSAA 4x + SMAA (the default, crispest on cel
+  shading) or TAA.
+- **Upscaling:** native resolution, FSR 2 (Native AA / Quality / Balanced /
+  Performance) or FSR 1. FSR 2 does its own temporal AA.
+- **Brightness:** scales the tonemap exposure.
+
+DLSS isn't built into Godot. It would need a third-party GDExtension.
 
 ## Gameplay loop and tuning
 

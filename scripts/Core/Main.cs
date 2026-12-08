@@ -52,7 +52,7 @@ public partial class Main : Node3D
         {
             Name = "Sun",
             LightColor = new Color("ffd2a1"),
-            LightEnergy = 1.5f,
+            LightEnergy = 1.2f,
             ShadowEnabled = true,
             ShadowBlur = 1.5f,
             DirectionalShadowMaxDistance = 80f,
@@ -62,8 +62,8 @@ public partial class Main : Node3D
 
         var sky = new ProceduralSkyMaterial
         {
-            SkyTopColor = new Color("7fa3cf"),
-            SkyHorizonColor = new Color("ffc89a"),
+            SkyTopColor = new Color("6f93c2"),
+            SkyHorizonColor = new Color("f2b98e"),
             SkyCurve = 0.12f,
             GroundBottomColor = new Color("5a4640"),
             GroundHorizonColor = new Color("f2b98c"),
@@ -77,26 +77,31 @@ public partial class Main : Node3D
             Sky = new Sky { SkyMaterial = sky },
             AmbientLightSource = Environment.AmbientSource.Color,
             AmbientLightColor = new Color("b08fa0"), // warm lilac shadows
-            AmbientLightEnergy = 0.75f,
+            AmbientLightEnergy = 0.55f,
             ReflectedLightSource = Environment.ReflectionSource.Disabled,
             TonemapMode = Environment.ToneMapper.Filmic,
-            TonemapExposure = 1.05f,
+            TonemapExposure = GraphicsSettings.BaseExposure,
             GlowEnabled = true,
-            GlowIntensity = 0.6f,
+            GlowIntensity = 0.45f,
             GlowBloom = 0.05f,
-            GlowHdrThreshold = 1.1f,
+            GlowHdrThreshold = 1.3f,
             SsaoEnabled = true,
             SsaoRadius = 1.2f,
             SsaoIntensity = 1.4f,
             FogEnabled = true,
             FogLightColor = new Color("f6c9a0"),
-            FogDensity = 0.006f,
+            FogDensity = 0.005f,
             FogSkyAffect = 0.15f,
             AdjustmentEnabled = true,
             AdjustmentSaturation = 1.12f,
-            AdjustmentContrast = 1.04f,
+            AdjustmentContrast = 1.06f,
         };
         AddChild(new WorldEnvironment { Name = "WorldEnvironment", Environment = env });
+
+        var gs = GameState.Instance;
+        GraphicsSettings.Environment = env;
+        GraphicsSettings.ApplyBrightness(gs.Brightness);
+        GraphicsSettings.Apply(GetViewport(), gs.AntiAliasing, gs.Upscaling);
     }
 
     void AddFallingLeaves(Node3D player)

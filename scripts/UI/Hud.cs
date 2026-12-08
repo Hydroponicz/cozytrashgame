@@ -252,7 +252,7 @@ public partial class Hud : CanvasLayer
 
     void BuildPause()
     {
-        _pause = Place(new PanelContainer { Visible = false }, new Vector2(0.5f, 0.5f), new Vector2(-240, -220), new Vector2(240, 220));
+        _pause = Place(new PanelContainer { Visible = false }, new Vector2(0.5f, 0.5f), new Vector2(-270, -330), new Vector2(270, 330));
         _root.AddChild(_pause);
         var vb = new VBoxContainer();
         vb.AddThemeConstantOverride("separation", 14);
@@ -273,6 +273,17 @@ public partial class Hud : CanvasLayer
         sens.DragEnded += _ => G.Save();
         vb.AddChild(sens);
 
+        vb.AddChild(new HSeparator());
+        vb.AddChild(MakeLabel("Brightness", 17, UiTheme.Brown));
+        var bright = new HSlider { MinValue = 0.5, MaxValue = 1.5, Step = 0.01, Value = G.Brightness };
+        bright.ValueChanged += v => { G.Brightness = (float)v; GraphicsSettings.ApplyBrightness(G.Brightness); };
+        bright.DragEnded += _ => G.Save();
+        vb.AddChild(bright);
+
+        vb.AddChild(GraphicsRow("Anti-aliasing", GraphicsSettings.AaNames, (int)G.AntiAliasing, i => G.AntiAliasing = (AaMode)i));
+        vb.AddChild(GraphicsRow("Upscaling", GraphicsSettings.UpscaleNames, (int)G.Upscaling, i => G.Upscaling = (UpscaleMode)i));
+        vb.AddChild(new HSeparator());
+
         _resetButton = new Button { Text = "Reset progress" };
         _resetButton.Pressed += () =>
         {
@@ -287,6 +298,26 @@ public partial class Hud : CanvasLayer
         var quit = new Button { Text = "Quit" };
         quit.Pressed += () => { G.Save(); GetTree().Quit(); };
         vb.AddChild(quit);
+    }
+
+    Control GraphicsRow(string title, string[] names, int selected, System.Action<int> set)
+    {
+        var row = new HBoxContainer();
+        row.AddThemeConstantOverride("separation", 10);
+        var l = MakeLabel(title, 17, UiTheme.Brown);
+        l.CustomMinimumSize = new Vector2(130, 0);
+        row.AddChild(l);
+        var opt = new OptionButton { SizeFlagsHorizontal = Control.SizeFlags.ExpandFill };
+        foreach (var n in names) opt.AddItem(n);
+        opt.Selected = selected;
+        opt.ItemSelected += i =>
+        {
+            set((int)i);
+            GraphicsSettings.Apply(GetViewport(), G.AntiAliasing, G.Upscaling);
+            G.Save();
+        };
+        row.AddChild(opt);
+        return row;
     }
 
     void SetPaused(bool on)

@@ -61,6 +61,9 @@ public partial class GameState : Node
     public int LifetimeEarned { get; private set; }
     public bool ToggleGrab { get; set; }
     public float MouseSensitivity { get; set; } = 0.0022f;
+    public AaMode AntiAliasing { get; set; } = AaMode.Msaa4Smaa;
+    public UpscaleMode Upscaling { get; set; } = UpscaleMode.Native;
+    public float Brightness { get; set; } = 1f;
 
     readonly List<TrashKind> _bag = new();
     readonly Dictionary<UpgradeId, int> _levels = new();
@@ -173,6 +176,9 @@ public partial class GameState : Node
         public int LifetimeEarned { get; set; }
         public bool ToggleGrab { get; set; }
         public float MouseSensitivity { get; set; }
+        public int AntiAliasing { get; set; } = (int)AaMode.Msaa4Smaa;
+        public int Upscaling { get; set; }
+        public float Brightness { get; set; } = 1f;
         public List<int> Bag { get; set; } = new();
         public Dictionary<string, int> Levels { get; set; } = new();
     }
@@ -186,6 +192,9 @@ public partial class GameState : Node
             LifetimeEarned = LifetimeEarned,
             ToggleGrab = ToggleGrab,
             MouseSensitivity = MouseSensitivity,
+            AntiAliasing = (int)AntiAliasing,
+            Upscaling = (int)Upscaling,
+            Brightness = Brightness,
             Bag = _bag.Select(k => (int)k).ToList(),
             Levels = _levels.ToDictionary(kv => kv.Key.ToString(), kv => kv.Value),
         };
@@ -206,6 +215,9 @@ public partial class GameState : Node
             LifetimeEarned = data.LifetimeEarned;
             ToggleGrab = data.ToggleGrab;
             if (data.MouseSensitivity > 0) MouseSensitivity = data.MouseSensitivity;
+            if (System.Enum.IsDefined(typeof(AaMode), data.AntiAliasing)) AntiAliasing = (AaMode)data.AntiAliasing;
+            if (System.Enum.IsDefined(typeof(UpscaleMode), data.Upscaling)) Upscaling = (UpscaleMode)data.Upscaling;
+            if (data.Brightness > 0) Brightness = Mathf.Clamp(data.Brightness, 0.5f, 1.5f);
             _bag.Clear();
             foreach (var k in data.Bag)
                 if (Enum.IsDefined(typeof(TrashKind), k)) _bag.Add((TrashKind)k);
