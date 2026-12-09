@@ -12,11 +12,23 @@ paths and they are picked up automatically, no code changes needed.
 | `plastic_bottle.tscn` | Plastic bottle |
 | `plastic_bag.tscn` | Plastic bag |
 | `snack_wrapper.tscn` | Snack wrapper |
+| `glass_bottle.tscn` | Glass bottle |
+| `juice_box.tscn` | Juice box |
+| `pizza_box.tscn` | Pizza box |
+| `newspaper.tscn` | Crumpled newspaper |
+| `takeout_box.tscn` | Takeout box |
+| `cardboard_box.tscn` | Cardboard box |
 
 Each scene's root should be a `Node3D` with your meshes underneath, centred on the
 object and about real-world size (a can is roughly 12 cm tall). Optionally add a
 `CollisionShape3D` named **`Collision`** directly under the root; it replaces the
-placeholder collision shape. Gameplay numbers (value, mass, bounce, wind) live in
+placeholder collision shape. In that case the item is placed on the ground the way
+it's oriented in your scene. Without one, the placeholder's resting poses are used
+(e.g. cans lying on their side or standing).
+
+Thousands of copies are drawn with MultiMesh, so keep these models light (a few
+hundred triangles) and use `MaterialOverride` on the MeshInstance3D, or materials
+on the mesh itself. Per-surface override materials are ignored. Gameplay numbers (value, mass, bounce, wind) live in
 `scripts/Trash/TrashCatalog.cs`, and the grip point and radius in
 `scripts/Trash/TrashFactory.cs`.
 
@@ -33,7 +45,7 @@ placeholder collision shape. Gameplay numbers (value, mass, bounce, wind) live i
 Any of these, as `.ogg`, `.wav` or `.mp3`, replaces the synthesised placeholder:
 
 `tong_clack`, `tong_grip`, `can_crunch`, `can_clink`, `soft_tok`, `plastic_bonk`,
-`rustle`, `bag_pop`, `whoosh`, `coins`, `purchase`, `denied`, `step`, `chirp`,
+`glass_clink`, `rustle`, `bag_pop`, `whoosh`, `coins`, `purchase`, `denied`, `step`, `chirp`,
 and `ambience` (looping background).
 
 ## Keeping the look

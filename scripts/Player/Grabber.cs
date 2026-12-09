@@ -240,6 +240,7 @@ public partial class Grabber : Node3D
         Sfx.Play(t.Info.Sound switch
         {
             ImpactSound.Metal => Sound.CanCrunch,
+            ImpactSound.Glass => Sound.GlassClink,
             ImpactSound.Rustle => Sound.Rustle,
             ImpactSound.Plastic => Sound.PlasticBonk,
             _ => Sound.SoftTok,

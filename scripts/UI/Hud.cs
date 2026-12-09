@@ -8,12 +8,15 @@ public partial class Hud : CanvasLayer
 {
     public PlayerController Player { get; set; }
     public RecyclingStation Station { get; set; }
+    public TrashField Field { get; set; }
 
     GameState G => GameState.Instance;
 
     Control _root;
     Crosshair _cross;
-    Label _targetLabel, _hintLabel, _promptLabel, _moneyLabel, _bagLabel, _bagValueLabel;
+    Label _targetLabel, _hintLabel, _promptLabel, _moneyLabel, _bagLabel, _bagValueLabel, _tidyLabel;
+    ProgressBar _tidyBar;
+    int _tidyMilestone = int.MinValue;
     ProgressBar _bagBar;
     PanelContainer _bagPanel;
     VBoxContainer _toasts;
@@ -43,6 +46,7 @@ public partial class Hud : CanvasLayer
 
         BuildCenter();
         BuildMoney();
+        BuildTidy();
         BuildBag();
         BuildToasts();
         BuildHelp();
@@ -56,6 +60,7 @@ public partial class Hud : CanvasLayer
         G.Upgraded += OnUpgraded;
         Player.Grabber.Grabbed += OnGrabbed;
         Player.Grabber.BagFullAttempt += OnBagFullAttempt;
+        if (Field != null) Field.Changed += OnFieldChanged;
 
         _moneyShown = G.Money;
         Refresh();
@@ -135,6 +140,39 @@ public partial class Hud : CanvasLayer
         _moneyLabel.HorizontalAlignment = HorizontalAlignment.Right;
         hb.AddChild(_moneyLabel);
         _root.AddChild(panel);
+    }
+
+    void BuildTidy()
+    {
+        var panel = Place(new PanelContainer { MouseFilter = Control.MouseFilterEnum.Ignore }, new Vector2(1, 0), new Vector2(-300, 112), new Vector2(-20, 112));
+        var vb = new VBoxContainer { MouseFilter = Control.MouseFilterEnum.Ignore };
+        vb.AddThemeConstantOverride("separation", 4);
+        panel.AddChild(vb);
+        _tidyLabel = MakeLabel("Surveying the mess...", 17);
+        vb.AddChild(_tidyLabel);
+        _tidyBar = new ProgressBar { ShowPercentage = false, CustomMinimumSize = new Vector2(0, 14), MaxValue = 1, Step = 0.001, MouseFilter = Control.MouseFilterEnum.Ignore };
+        vb.AddChild(_tidyBar);
+        _root.AddChild(panel);
+    }
+
+    void OnFieldChanged()
+    {
+        if (Field == null || Field.TotalSpawned == 0) return;
+        float t = Field.Tidied;
+        _tidyLabel.Text = $"Block tidied  {Mathf.FloorToInt(t * 100)}%   ({Field.Remaining} left)";
+        _tidyBar.Value = t;
+
+        int[] marks = { 10, 25, 50, 75, 90, 100 };
+        int reached = -1;
+        for (int i = 0; i < marks.Length; i++) if (t * 100f >= marks[i]) reached = i;
+        if (_tidyMilestone == int.MinValue) { _tidyMilestone = reached; return; } // no toast on first count
+        if (reached > _tidyMilestone)
+        {
+            Toast(marks[reached] >= 100 ? "The whole block is spotless! You're a neighbourhood hero." :
+                $"The block is {marks[reached]}% tidier. The neighbours are noticing!", 4);
+            Sfx.Play(Sound.Purchase, -8f, 0f);
+        }
+        _tidyMilestone = reached; // also drops back down when more trash gets dumped
     }
 
     void BuildBag()
@@ -252,7 +290,7 @@ public partial class Hud : CanvasLayer
 
     void BuildPause()
     {
-        _pause = Place(new PanelContainer { Visible = false }, new Vector2(0.5f, 0.5f), new Vector2(-270, -330), new Vector2(270, 330));
+        _pause = Place(new PanelContainer { Visible = false }, new Vector2(0.5f, 0.5f), new Vector2(-270, -360), new Vector2(270, 360));
         _root.AddChild(_pause);
         var vb = new VBoxContainer();
         vb.AddThemeConstantOverride("separation", 14);
@@ -283,6 +321,19 @@ public partial class Hud : CanvasLayer
         vb.AddChild(GraphicsRow("Anti-aliasing", GraphicsSettings.AaNames, (int)G.AntiAliasing, i => G.AntiAliasing = (AaMode)i));
         vb.AddChild(GraphicsRow("Upscaling", GraphicsSettings.UpscaleNames, (int)G.Upscaling, i => G.Upscaling = (UpscaleMode)i));
         vb.AddChild(new HSeparator());
+
+        var dump = new Button { Text = "Call in another garbage truck" };
+        dump.Pressed += () =>
+        {
+            int n = Field?.DumpTruckload(2) ?? 0;
+            if (n > 0)
+            {
+                SetPaused(false);
+                Toast($"CRASH! A garbage truck hit a pothole nearby. {n} more pieces to tidy.", 4);
+                Player.AddShake(0.4f);
+            }
+        };
+        vb.AddChild(dump);
 
         _resetButton = new Button { Text = "Reset progress" };
         _resetButton.Pressed += () =>

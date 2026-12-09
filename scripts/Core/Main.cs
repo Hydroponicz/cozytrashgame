@@ -29,11 +29,13 @@ public partial class Main : Node3D
         var player = new PlayerController { Name = "Player", Position = city.PlayerSpawn };
         AddChild(player);
 
-        var trash = new TrashSpawner { Name = "Trash", Areas = city.SpawnAreas, Player = player };
+        var trash = new TrashField { Name = "Trash", Areas = city.SpawnAreas, Player = player, Seed = CitySeed };
         AddChild(trash);
+        // pulling something out of a heap lets the rest of the heap tumble
+        player.Grabber.Grabbed += t => trash.WakeAround(t.GlobalPosition, 0.7f);
 
-        AddChild(new WindSystem { Name = "Wind", TrashRoot = trash, Player = player });
-        AddChild(new Hud { Name = "Hud", Player = player, Station = station });
+        AddChild(new WindSystem { Name = "Wind", TrashRoot = trash.ActiveRoot, Player = player });
+        AddChild(new Hud { Name = "Hud", Player = player, Station = station, Field = trash });
 
         AddFallingLeaves(player);
 
@@ -55,7 +57,7 @@ public partial class Main : Node3D
             LightEnergy = 1.2f,
             ShadowEnabled = true,
             ShadowBlur = 1.5f,
-            DirectionalShadowMaxDistance = 80f,
+            DirectionalShadowMaxDistance = 60f,
             RotationDegrees = new Vector3(-32, 40, 0),
         };
         AddChild(sun);

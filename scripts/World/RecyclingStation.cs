@@ -127,7 +127,7 @@ public partial class RecyclingStation : Node3D
         // price board on the booth
         AddChild(new Label3D
         {
-            Text = "RECYCLING CENTER\nCans $6  Bottles $4  Cups $2  Bags & Wrappers $1-2",
+            Text = "RECYCLING CENTER\nCans $6  Glass $5  Bottles $4  Boxes $3-4\nCups, Cartons & Wrappers $2  Paper & Bags $1",
             FontSize = 36,
             OutlineSize = 8,
             PixelSize = 0.0045f,

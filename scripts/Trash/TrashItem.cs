@@ -14,6 +14,15 @@ public partial class TrashItem : RigidBody3D
     public TrashKind Kind { get; set; }
     public TrashInfo Info => TrashCatalog.Get(Kind);
 
+    /// <summary>The shared look this body was built from.</summary>
+    public TrashVariant Variant { get; set; }
+
+    /// <summary>Id of the TrashField record this body belongs to (-1 if none).</summary>
+    public int FieldId { get; set; } = -1;
+
+    /// <summary>Fired when the item is collected (bagged or binned) and about to be freed.</summary>
+    public event Action<TrashItem> Collected;
+
     /// <summary>Holds the meshes; squash/stretch happens here, not on the body.</summary>
     public Node3D Visual { get; set; }
 
@@ -57,6 +66,12 @@ public partial class TrashItem : RigidBody3D
         CanSleep = true;
         BodyEntered += OnBodyEntered;
         CollectGeometry(Visual ?? (Node)this);
+
+        // Performance: with thousands of items around, only bodies that are awake
+        // (moving) run per-frame code. _Process only runs while flying into a bag.
+        SetProcess(false);
+        SetPhysicsProcess(!Sleeping);
+        SleepingStateChanged += () => SetPhysicsProcess(!Sleeping || IsHeld);
     }
 
     void CollectGeometry(Node n)
@@ -102,6 +117,7 @@ public partial class TrashItem : RigidBody3D
         _savedAngularDamp = AngularDamp;
         AngularDamp = 3f;
         CanSleep = false;
+        SetPhysicsProcess(true);
         Sleeping = false;
         SetHighlighted(false);
     }
@@ -144,6 +160,17 @@ public partial class TrashItem : RigidBody3D
 
     // ------------------------------------------------------------------ feedback
 
+    bool _shadows = true;
+
+    public void SetCastShadows(bool on)
+    {
+        if (on == _shadows) return;
+        _shadows = on;
+        var mode = on ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off;
+        foreach (var g in _geoms)
+            if (IsInstanceValid(g)) g.CastShadow = mode;
+    }
+
     public void SetHighlighted(bool on)
     {
         if (on == _highlighted) return;
@@ -168,6 +195,8 @@ public partial class TrashItem : RigidBody3D
         EndHold();
         SetHighlighted(false);
         IsCollecting = true;
+        SetProcess(true);
+        Collected?.Invoke(this);
         Freeze = true;
         FreezeMode = FreezeModeEnum.Kinematic;
         CollisionLayer = 0;
@@ -181,9 +210,10 @@ public partial class TrashItem : RigidBody3D
     /// <summary>Nudged by the player's feet while walking.</summary>
     public void Kick(Vector3 impulse)
     {
-        if (IsHeld || IsCollecting || _kickCooldown > 0) return;
+        if (IsHeld || IsCollecting) return;
+        if (Sleeping) { Sleeping = false; _kickCooldown = 0; }
+        if (_kickCooldown > 0) return;
         _kickCooldown = 0.3;
-        Sleeping = false;
         ApplyImpulse(impulse * Mass, new Vector3(0, 0.02f, 0));
     }
 

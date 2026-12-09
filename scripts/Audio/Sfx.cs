@@ -10,6 +10,7 @@ public enum Sound
     TongGrip,    // jaws closing on an item
     CanCrunch,
     CanClink,
+    GlassClink,
     SoftTok,
     PlasticBonk,
     Rustle,
@@ -121,6 +122,7 @@ public partial class Sfx : Node
     public static Sound ImpactFor(ImpactSound s) => s switch
     {
         ImpactSound.Metal => Sound.CanClink,
+        ImpactSound.Glass => Sound.GlassClink,
         ImpactSound.Plastic => Sound.PlasticBonk,
         ImpactSound.Rustle => Sound.Rustle,
         _ => Sound.SoftTok,
@@ -168,6 +170,7 @@ public partial class Sfx : Node
         Sound.TongGrip => Clack(1500f, 0.09f, 0.6f),
         Sound.CanCrunch => Crunch(0.18f),
         Sound.CanClink => Bell(new[] { 1850f, 4400f, 6900f }, new[] { 1f, 0.5f, 0.25f }, 0.35f, 22f),
+        Sound.GlassClink => Bell(new[] { 2950f, 6300f, 9400f }, new[] { 0.9f, 0.45f, 0.2f }, 0.45f, 14f),
         Sound.SoftTok => Tok(380f, 0.09f),
         Sound.PlasticBonk => Bonk(640f, 0.16f),
         Sound.Rustle => Rustle(0.3f),

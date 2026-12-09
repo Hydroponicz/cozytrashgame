@@ -10,9 +10,15 @@ public enum TrashKind
     PlasticBottle,
     PlasticBag,
     SnackWrapper,
+    GlassBottle,
+    JuiceBox,
+    PizzaBox,
+    Newspaper,
+    TakeoutBox,
+    CardboardBox,
 }
 
-public enum ImpactSound { Soft, Metal, Plastic, Rustle }
+public enum ImpactSound { Soft, Metal, Plastic, Rustle, Glass }
 
 /// <summary>Gameplay data for one kind of trash. Tweak values here to rebalance.</summary>
 public sealed class TrashInfo
@@ -73,6 +79,45 @@ public static class TrashCatalog
             Mass = 0.03f, Bounce = 0.05f, Friction = 1.0f, LinearDamp = 1.2f, AngularDamp = 1.5f,
             WindFactor = 0.7f, SpawnWeight = 2f,
             Sound = ImpactSound.Rustle, ScenePath = "res://assets/trash/snack_wrapper.tscn",
+        },
+        [TrashKind.GlassBottle] = new TrashInfo
+        {
+            Kind = TrashKind.GlassBottle, DisplayName = "Glass Bottle", Value = 5, BagSlots = 2,
+            Mass = 0.3f, Bounce = 0.25f, Friction = 0.5f, LinearDamp = 0.1f, SpawnWeight = 1.0f,
+            Sound = ImpactSound.Glass, ScenePath = "res://assets/trash/glass_bottle.tscn",
+        },
+        [TrashKind.JuiceBox] = new TrashInfo
+        {
+            Kind = TrashKind.JuiceBox, DisplayName = "Juice Box", Value = 2,
+            Mass = 0.04f, Bounce = 0.1f, LinearDamp = 0.3f, WindFactor = 0.2f, SpawnWeight = 1.4f,
+            Sound = ImpactSound.Soft, ScenePath = "res://assets/trash/juice_box.tscn",
+        },
+        [TrashKind.PizzaBox] = new TrashInfo
+        {
+            Kind = TrashKind.PizzaBox, DisplayName = "Pizza Box", Value = 3, BagSlots = 2,
+            Mass = 0.2f, Bounce = 0.05f, Friction = 0.9f, LinearDamp = 0.8f, AngularDamp = 1.2f,
+            WindFactor = 0.3f, SpawnWeight = 0.8f,
+            Sound = ImpactSound.Soft, ScenePath = "res://assets/trash/pizza_box.tscn",
+        },
+        [TrashKind.Newspaper] = new TrashInfo
+        {
+            Kind = TrashKind.Newspaper, DisplayName = "Crumpled Newspaper", Value = 1,
+            Mass = 0.05f, Bounce = 0.05f, Friction = 0.9f, LinearDamp = 1f, AngularDamp = 1f,
+            WindFactor = 0.8f, SpawnWeight = 1.5f,
+            Sound = ImpactSound.Rustle, ScenePath = "res://assets/trash/newspaper.tscn",
+        },
+        [TrashKind.TakeoutBox] = new TrashInfo
+        {
+            Kind = TrashKind.TakeoutBox, DisplayName = "Takeout Box", Value = 2,
+            Mass = 0.05f, Bounce = 0.1f, LinearDamp = 0.5f, WindFactor = 0.3f, SpawnWeight = 1.2f,
+            Sound = ImpactSound.Soft, ScenePath = "res://assets/trash/takeout_box.tscn",
+        },
+        [TrashKind.CardboardBox] = new TrashInfo
+        {
+            Kind = TrashKind.CardboardBox, DisplayName = "Cardboard Box", Value = 4, BagSlots = 3,
+            Mass = 0.5f, Bounce = 0.05f, Friction = 0.9f, LinearDamp = 0.3f, AngularDamp = 0.8f,
+            SpawnWeight = 0.5f,
+            Sound = ImpactSound.Soft, ScenePath = "res://assets/trash/cardboard_box.tscn",
         },
     };
 
