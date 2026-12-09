@@ -52,4 +52,8 @@ and `ambience` (looping background).
 
 Use `shaders/toon.gdshader` on imported models: create a `ShaderMaterial`, set its
 shader to that file and plug your texture into `albedo_texture`. The ink outline is
-a screen-space effect, so imported models get it automatically.
+a screen-space effect, so imported models get it automatically, except trash. Grabbable
+trash deliberately has no outline. Its materials are swapped for a copy that opts out
+(`Toon.NoOutline`): toon materials get `no_outline = true`, and standard materials get
+roughness 0. If a trash model uses its own custom shader, write `ROUGHNESS = 0.0;` in it
+to opt out as well.

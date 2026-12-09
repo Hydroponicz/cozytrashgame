@@ -29,6 +29,15 @@ vec3 view_normal(vec2 uv) {
 	return normalize(texture(normal_tex, uv).xyz * 2.0 - 1.0);
 }
 
+// Godot packs a static/dynamic flag into the roughness channel; undo it.
+float roughness_at(vec2 uv) {
+	float r = texture(normal_tex, uv).w;
+	if (r > 0.5) {
+		r = 1.0 - r;
+	}
+	return r / (127.0 / 255.0);
+}
+
 void fragment() {
 	vec2 px = thickness / VIEWPORT_SIZE;
 	vec2 uv = SCREEN_UV;
@@ -51,6 +60,13 @@ void fragment() {
 	float normal_edge = step(normal_threshold, ndiff) * step(dmin, fade_end);
 
 	float edge = max(depth_edge, normal_edge);
+
+	// Materials that write roughness 0 (grabbable trash) opt out of outlines,
+	// both on themselves and on the pixels right around them.
+	float mask = min(roughness_at(uv), min(
+		min(roughness_at(uv + vec2(px.x, 0.0)), roughness_at(uv - vec2(px.x, 0.0))),
+		min(roughness_at(uv + vec2(0.0, px.y)), roughness_at(uv - vec2(0.0, px.y)))));
+	edge *= step(0.5, mask);
 	float fade = 1.0 - smoothstep(fade_start, fade_end, dmin);
 
 	ALBEDO = line_color.rgb;

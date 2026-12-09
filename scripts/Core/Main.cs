@@ -4,12 +4,12 @@ namespace CozyTrash;
 
 /// <summary>
 /// Entry point (scenes/Main.tscn). Assembles the whole playable level in code so the
-/// project runs with zero imported assets: lighting, city block, recycling center,
-/// player, trash spawner, wind and HUD.
+/// project runs with zero imported assets: lighting, the landfill mountain, recycling
+/// stands, player, trash spawner, wind and HUD.
 /// </summary>
 public partial class Main : Node3D
 {
-    [Export] public ulong CitySeed { get; set; } = 20261208;
+    [Export] public ulong WorldSeed { get; set; } = 20261208;
 
     public override void _Ready()
     {
@@ -20,24 +20,35 @@ public partial class Main : Node3D
 
         BuildLighting();
 
-        var city = new CityBuilder(this, CitySeed);
-        city.Build();
+        var landfill = new Landfill(this, WorldSeed);
+        landfill.Build();
 
-        var station = new RecyclingStation { Name = "RecyclingStation", Position = city.StationPosition, RotationDegrees = new Vector3(0, 135, 0) };
-        AddChild(station);
+        // one stand at the foot of the mountain, one at the summit
+        var baseStation = new RecyclingStation { Name = "RecyclingStation", Transform = landfill.BaseStation };
+        var summitStation = new RecyclingStation { Name = "SummitStation", Transform = landfill.SummitStation };
+        AddChild(baseStation);
+        AddChild(summitStation);
 
-        var player = new PlayerController { Name = "Player", Position = city.PlayerSpawn };
+        var player = new PlayerController { Name = "Player", Position = landfill.PlayerSpawn };
         AddChild(player);
 
-        var trash = new TrashField { Name = "Trash", Areas = city.SpawnAreas, Player = player, Seed = CitySeed, Amount = GameState.Instance.TrashAmount };
+        var trash = new TrashField
+        {
+            Name = "Trash",
+            SurfacePoint = landfill.SurfacePoint,
+            DumpSite = landfill.DumpSite,
+            Player = player,
+            Seed = WorldSeed,
+            Amount = GameState.Instance.TrashAmount,
+        };
         AddChild(trash);
         // pulling something out of a heap lets the rest of the heap tumble
         player.Grabber.Grabbed += t => trash.WakeAround(t.GlobalPosition, 0.7f);
 
         AddChild(new WindSystem { Name = "Wind", TrashRoot = trash.ActiveRoot, Player = player });
-        AddChild(new Hud { Name = "Hud", Player = player, Station = station, Field = trash });
+        AddChild(new Hud { Name = "Hud", Player = player, Stations = { baseStation, summitStation }, Field = trash });
 
-        AddFallingLeaves(player);
+        AddDriftingLitter(player);
 
         Input.MouseMode = Input.MouseModeEnum.Captured;
     }
@@ -53,19 +64,19 @@ public partial class Main : Node3D
         var sun = new DirectionalLight3D
         {
             Name = "Sun",
-            LightColor = new Color("ffd2a1"),
-            LightEnergy = 1.2f,
+            LightColor = new Color("ffcf9a"),
+            LightEnergy = 1.15f,
             ShadowEnabled = true,
             ShadowBlur = 1.5f,
-            DirectionalShadowMaxDistance = 60f,
+            DirectionalShadowMaxDistance = 100f,
             RotationDegrees = new Vector3(-32, 40, 0),
         };
         AddChild(sun);
 
         var sky = new ProceduralSkyMaterial
         {
-            SkyTopColor = new Color("6f93c2"),
-            SkyHorizonColor = new Color("f2b98e"),
+            SkyTopColor = new Color("7f97b8"),
+            SkyHorizonColor = new Color("e9bf98"),
             SkyCurve = 0.12f,
             GroundBottomColor = new Color("5a4640"),
             GroundHorizonColor = new Color("f2b98c"),
@@ -91,9 +102,12 @@ public partial class Main : Node3D
             SsaoRadius = 1.2f,
             SsaoIntensity = 1.4f,
             FogEnabled = true,
-            FogLightColor = new Color("f6c9a0"),
-            FogDensity = 0.005f,
-            FogSkyAffect = 0.15f,
+            // dusty landfill haze: the far side of the mountain and the city fade out
+            FogLightColor = new Color("e6c4a2"),
+            FogDensity = 0.0042f,
+            FogSkyAffect = 0.25f,
+            FogHeight = 30f,
+            FogHeightDensity = 0.012f,
             AdjustmentEnabled = true,
             AdjustmentSaturation = 1.12f,
             AdjustmentContrast = 1.06f,
@@ -106,18 +120,19 @@ public partial class Main : Node3D
         GraphicsSettings.Apply(GetViewport(), gs.AntiAliasing, gs.Upscaling);
     }
 
-    void AddFallingLeaves(Node3D player)
+    void AddDriftingLitter(Node3D player)
     {
-        var leaves = new CpuParticles3D
+        // dust motes and scraps of paper blowing across the dump
+        var flecks = new CpuParticles3D
         {
-            Name = "Leaves",
-            Amount = 50,
-            Lifetime = 9f,
-            Preprocess = 9f,
+            Name = "Litter",
+            Amount = 70,
+            Lifetime = 8f,
+            Preprocess = 8f,
             LocalCoords = false,
             Mesh = new QuadMesh
             {
-                Size = new Vector2(0.09f, 0.06f),
+                Size = new Vector2(0.07f, 0.05f),
                 Material = new StandardMaterial3D
                 {
                     ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded,
@@ -126,23 +141,23 @@ public partial class Main : Node3D
                 },
             },
             EmissionShape = CpuParticles3D.EmissionShapeEnum.Box,
-            EmissionBoxExtents = new Vector3(18, 2, 18),
-            Position = new Vector3(0, 9, 0),
-            Direction = new Vector3(1, -0.2f, 0.3f),
-            Spread = 40f,
-            InitialVelocityMin = 0.2f,
-            InitialVelocityMax = 0.8f,
-            Gravity = new Vector3(0.25f, -0.55f, 0.1f),
+            EmissionBoxExtents = new Vector3(20, 4, 20),
+            Position = new Vector3(0, 4, 0),
+            Direction = new Vector3(1, 0.1f, 0.35f),
+            Spread = 25f,
+            InitialVelocityMin = 1.2f,
+            InitialVelocityMax = 2.6f,
+            Gravity = new Vector3(0.4f, -0.12f, 0.15f),
             AngleMin = -180f,
             AngleMax = 180f,
-            AngularVelocityMin = -120f,
-            AngularVelocityMax = 120f,
+            AngularVelocityMin = -200f,
+            AngularVelocityMax = 200f,
             CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
         };
         var ramp = new Gradient();
-        ramp.SetColor(0, new Color("e8913a"));
-        ramp.SetColor(1, new Color("c9542f"));
-        leaves.ColorInitialRamp = ramp;
-        player.AddChild(leaves);
+        ramp.SetColor(0, new Color("f4ecdc"));
+        ramp.SetColor(1, new Color("b59a7c"));
+        flecks.ColorInitialRamp = ramp;
+        player.AddChild(flecks);
     }
 }

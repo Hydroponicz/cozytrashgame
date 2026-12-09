@@ -42,8 +42,13 @@ public static class TrashFactory
         var visual = new Node3D { Name = "Visual" };
         item.AddChild(visual);
         item.Visual = visual;
+        // grabbable trash skips the ink outline (see Toon.NoOutline)
         foreach (var part in v.Parts)
-            visual.AddChild(new MeshInstance3D { Mesh = part.Mesh, MaterialOverride = part.Material, Transform = part.Local });
+        {
+            var mi = new MeshInstance3D { Mesh = part.Mesh, MaterialOverride = part.Material, Transform = part.Local };
+            Toon.NoOutline(mi);
+            visual.AddChild(mi);
+        }
         item.AddChild(new CollisionShape3D { Name = "Collision", Shape = v.Shape });
         return item;
     }

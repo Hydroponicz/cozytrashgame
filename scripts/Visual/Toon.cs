@@ -38,6 +38,52 @@ public static class Toon
         return m;
     }
 
+    static readonly Dictionary<Material, Material> NoOutlineCache = new();
+
+    /// <summary>
+    /// A copy of <paramref name="m"/> that the ink outline skips (grabbable trash has no
+    /// black borders). Toon materials get <c>no_outline</c>; standard materials from custom
+    /// models get roughness 0, which is the marker the outline shader looks for.
+    /// Other shader materials are returned unchanged: write <c>ROUGHNESS = 0.0</c> in them.
+    /// </summary>
+    public static Material NoOutline(Material m)
+    {
+        if (m == null) return null;
+        if (NoOutlineCache.TryGetValue(m, out var cached)) return cached;
+        Material result = m;
+        if (m is ShaderMaterial sm && sm.Shader == Shader)
+        {
+            var copy = (ShaderMaterial)sm.Duplicate();
+            copy.SetShaderParameter("no_outline", true);
+            result = copy;
+        }
+        else if (m is BaseMaterial3D bm)
+        {
+            var copy = (BaseMaterial3D)bm.Duplicate();
+            copy.Roughness = 0f;
+            copy.RoughnessTexture = null;
+            result = copy;
+        }
+        NoOutlineCache[m] = result;
+        return result;
+    }
+
+    /// <summary>Applies <see cref="NoOutline"/> to every surface of a mesh instance.</summary>
+    public static void NoOutline(MeshInstance3D mi)
+    {
+        if (mi.MaterialOverride != null)
+        {
+            mi.MaterialOverride = NoOutline(mi.MaterialOverride);
+            return;
+        }
+        if (mi.Mesh == null) return;
+        for (int s = 0; s < mi.Mesh.GetSurfaceCount(); s++)
+        {
+            var m = mi.GetSurfaceOverrideMaterial(s) ?? mi.Mesh.SurfaceGetMaterial(s);
+            if (m != null) mi.SetSurfaceOverrideMaterial(s, NoOutline(m));
+        }
+    }
+
     /// <summary>White base so vertex / multimesh instance colours show through.</summary>
     public static ShaderMaterial VertexColored(float shine = 0f, float emission = 0f)
         => Mat(Colors.White, shine, 0.18f, true, emission, Colors.White);

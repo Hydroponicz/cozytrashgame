@@ -4,9 +4,6 @@ using Godot;
 
 namespace CozyTrash;
 
-/// <summary>A rectangle on the ground where trash may appear (local XZ, centred).</summary>
-public readonly record struct SpawnArea(Transform3D Xform, Vector2 HalfSize, float Weight);
-
 public enum TrashAmount { Cozy, Lots, Insane, Ridiculous }
 
 /// <summary>
@@ -27,7 +24,10 @@ public partial class TrashField : Node3D
 {
     public static TrashField Instance { get; private set; }
 
-    public List<SpawnArea> Areas { get; set; } = new();
+    /// <summary>Random spot for a loose piece of litter (the landfill supplies this).</summary>
+    public Func<RandomNumberGenerator, Vector3> SurfacePoint { get; set; }
+    /// <summary>Random spot where a truck tipped a load (mound centre).</summary>
+    public Func<RandomNumberGenerator, Vector3> DumpSite { get; set; }
     public Node3D Player { get; set; }
     public ulong Seed { get; set; } = 1;
     public TrashAmount Amount { get; set; } = TrashAmount.Insane;
@@ -42,15 +42,15 @@ public partial class TrashField : Node3D
 
     public static (int blasts, int min, int max, int loose) Preset(TrashAmount a) => a switch
     {
-        TrashAmount.Cozy => (10, 80, 140, 1500),
-        TrashAmount.Lots => (20, 250, 400, 4000),
-        TrashAmount.Ridiculous => (45, 800, 1200, 18000),
-        _ => (30, 500, 800, 9000),
+        TrashAmount.Cozy => (8, 150, 250, 3000),
+        TrashAmount.Lots => (25, 300, 500, 8000),
+        TrashAmount.Ridiculous => (70, 800, 1200, 30000),
+        _ => (45, 500, 800, 16000),
     };
 
     public static readonly string[] AmountNames =
     {
-        "Cozy (~2,500)", "Lots (~10,000)", "Insane (~28,000)", "Ridiculous (~60,000, needs a strong GPU)",
+        "Cozy (~4,500)", "Lots (~18,000)", "Insane (~45,000)", "Ridiculous (~100,000, needs a strong GPU)",
     };
 
     /// <summary>Physics bodies live here (WindSystem iterates it).</summary>
@@ -68,9 +68,10 @@ public partial class TrashField : Node3D
     const float CellSize = 6f;
     const float RegionSize = 40f;
     const float MaxHeap = 1.4f;
-    // dense height field used only while generating
-    const float HfMin = -80f, HfRes = 0.1f;
-    const int HfN = 1600;
+    // dense height field used only while generating: how high trash is already piled
+    // above the ground at each spot (relative, so it works on slopes)
+    const float HfMin = -135f, HfRes = 0.125f;
+    const int HfN = 2160;
 
     sealed class Rec
     {
@@ -134,9 +135,9 @@ public partial class TrashField : Node3D
         for (int i = 0; i < blasts; i++)
             QueueBlast(PickBlastCentre(10f), _rng.RandiRange(min, max));
         for (int i = 0; i < loose; i++)
-            _jobs.Enqueue(new Job(RandomAreaPoint(), Vector3.Zero, false));
+            _jobs.Enqueue(new Job(RandomSurfacePoint(), Vector3.Zero, false));
 
-        // let the city's static colliders register before raycasting onto them
+        // let the landfill's static colliders register before raycasting onto them
         await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
         await ToSignal(GetTree(), SceneTree.SignalName.PhysicsFrame);
         _physicsReady = true;
@@ -217,27 +218,14 @@ public partial class TrashField : Node3D
     {
         for (int i = 0; i < 20; i++)
         {
-            var p = RandomAreaPoint();
+            var p = DumpSite?.Invoke(_rng) ?? RandomSurfacePoint();
             if (Player != null && p.DistanceTo(Player.GlobalPosition) < minPlayerDistance) continue;
             return p;
         }
-        return RandomAreaPoint();
+        return DumpSite?.Invoke(_rng) ?? RandomSurfacePoint();
     }
 
-    Vector3 RandomAreaPoint()
-    {
-        if (Areas.Count == 0) return Vector3.Zero;
-        float total = 0;
-        foreach (var a in Areas) total += a.Weight;
-        float r = _rng.Randf() * total;
-        var area = Areas[^1];
-        foreach (var a in Areas)
-        {
-            r -= a.Weight;
-            if (r <= 0) { area = a; break; }
-        }
-        return area.Xform * new Vector3(_rng.RandfRange(-area.HalfSize.X, area.HalfSize.X), 0, _rng.RandfRange(-area.HalfSize.Y, area.HalfSize.Y));
-    }
+    Vector3 RandomSurfacePoint() => SurfacePoint?.Invoke(_rng) ?? Vector3.Zero;
 
     TrashVariant PickVariant()
     {
@@ -252,27 +240,29 @@ public partial class TrashField : Node3D
     {
         tooHigh = false;
         var space = GetWorld3D().DirectSpaceState;
-        var q = PhysicsRayQueryParameters3D.Create(new Vector3(p.X, 30f, p.Z), new Vector3(p.X, -1f, p.Z), Layers.World);
+        var q = PhysicsRayQueryParameters3D.Create(new Vector3(p.X, 120f, p.Z), new Vector3(p.X, -5f, p.Z), Layers.World);
         var hit = space.IntersectRay(q);
         if (hit.Count == 0) return null;
         var ground = hit["position"].AsVector3();
-        // only walkable ground: not roofs, benches, bins, the fountain...
-        if (hit["normal"].AsVector3().Y < 0.9f || ground.Y > 0.3f) return null;
+        var normal = hit["normal"].AsVector3();
+        // only the landfill surface or the plain (not trucks, the kiosk...), and not cliffs
+        if (hit["collider"].AsGodotObject() is not Node gn || !gn.IsInGroup("ground") || normal.Y < 0.55f) return null;
 
         var pose = v.PickPose(_rng);
         int rc = Mathf.Max(1, Mathf.CeilToInt(pose.Footprint / HfRes));
         int cx = Mathf.FloorToInt((p.X - HfMin) / HfRes), cz = Mathf.FloorToInt((p.Z - HfMin) / HfRes);
-        float baseY = ground.Y;
+        float pile = 0f;
         for (int x = -rc; x <= rc; x++)
             for (int z = -rc; z <= rc; z++)
             {
                 if (x * x + z * z > rc * rc) continue;
                 int i = HfIndex(cx + x, cz + z);
-                if (i >= 0) baseY = Mathf.Max(baseY, _hf[i]);
+                if (i >= 0) pile = Mathf.Max(pile, _hf[i]);
             }
-        if (baseY - ground.Y > MaxHeap) { tooHigh = true; return null; }
+        if (pile > MaxHeap) { tooHigh = true; return null; }
+        float baseY = ground.Y + pile;
 
-        float top = baseY + pose.Lift * 2f * 0.9f;
+        float top = pile + pose.Lift * 2f * 0.9f;
         for (int x = -rc; x <= rc; x++)
             for (int z = -rc; z <= rc; z++)
             {
@@ -286,9 +276,13 @@ public partial class TrashField : Node3D
         var axis = new Vector3(_rng.RandfRange(-1, 1), 0, _rng.RandfRange(-1, 1));
         axis = axis.LengthSquared() < 0.0001f ? Vector3.Right : axis.Normalized();
         // things on a mound lie at messier angles than things on flat ground
-        var tilt = new Basis(axis, baseY > ground.Y + 0.02f ? _rng.RandfRange(0f, 0.4f) : _rng.RandfRange(0f, 0.08f));
-        var basis = tilt * new Basis(Vector3.Up, yaw) * pose.Basis * new Basis(Vector3.Up, roll);
-        return new Rec { V = v, Xf = new Transform3D(basis.Orthonormalized(), new Vector3(p.X, baseY + pose.Lift, p.Z)) };
+        var tilt = new Basis(axis, pile > 0.02f ? _rng.RandfRange(0f, 0.4f) : _rng.RandfRange(0f, 0.08f));
+        // lie along the slope
+        var slope = Basis.Identity;
+        var sAxis = Vector3.Up.Cross(normal);
+        if (sAxis.LengthSquared() > 1e-6f) slope = new Basis(sAxis.Normalized(), Vector3.Up.AngleTo(normal));
+        var basis = slope * tilt * new Basis(Vector3.Up, yaw) * pose.Basis * new Basis(Vector3.Up, roll);
+        return new Rec { V = v, Xf = new Transform3D(basis.Orthonormalized(), new Vector3(p.X, baseY, p.Z) + normal * pose.Lift) };
     }
 
     void AddRecords(List<Rec> recs)
@@ -329,11 +323,15 @@ public partial class TrashField : Node3D
         {
             var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = parts[i].Mesh };
             g.Mms[i] = mm;
+            // no ink outline on trash: everything here can be picked up
+            var mat = Toon.NoOutline(parts[i].Material);
+            if (mat == null && parts[i].Mesh != null && parts[i].Mesh.GetSurfaceCount() > 0)
+                mat = Toon.NoOutline(parts[i].Mesh.SurfaceGetMaterial(0));
             _dormantRoot.AddChild(new MultiMeshInstance3D
             {
                 Name = $"{v.Kind}_{v.Index}_{key.Item1.X}_{key.Item1.Y}_{i}",
                 Multimesh = mm,
-                MaterialOverride = parts[i].Material,
+                MaterialOverride = mat,
                 // dormant trash is small and mostly far away: keep it out of the shadow maps
                 CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
             });

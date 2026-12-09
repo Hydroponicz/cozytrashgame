@@ -1,8 +1,8 @@
 # Cozy Trash
 
-A cozy first-person game about tidying up a sleepy city block with a satisfying pair
-of grabber tongs. Pick up litter, fill your bag, sell it at the recycling center and
-upgrade your gear.
+A cozy first-person game about chipping away at an enormous landfill mountain with a
+satisfying pair of grabber tongs. Pick up trash, fill your bag, sell it at the recycling
+stands and upgrade your gear.
 
 Built with **Godot 4.7.2 (.NET / C#)**. Everything you see is a procedural placeholder,
 so the project runs with no imported assets. See [`assets/README.md`](assets/README.md)
@@ -34,20 +34,27 @@ recycling stand to get paid on the spot.
 
 ## Design pillars (from the concept notes)
 
-- **Urban environment, no traffic.** A small park with a fountain, surrounded by a ring
-  road and shops. The streets are closed for a street fair, which is why there are no
-  cars.
-- **Cel shaded, warm colours, lighting and shading.** Golden-hour sun, lilac ambient
-  shadows, a two-band toon shader (`shaders/toon.gdshader`) and a screen-space ink
-  outline (`shaders/outline_post.gdshader`).
+- **A mountain of trash** (inspired by the huge landfills outside big cities). The
+  city setting from the first notes was dropped. `scripts/World/Landfill.cs` builds a
+  ~48 m terraced mound about 230 m across:
+  - It has a dirt road that spirals 2.2 times around it to the summit, and a packed-garbage
+    surface (`shaders/landfill.gdshader`, procedural, no textures).
+  - Around it are parked and tipping garbage trucks, half-buried sacks, tyres and tarps,
+    smoke plumes, circling kites, a perimeter fence and a hazy city skyline.
+  - There's a recycling stand at the foot of the road and another at the summit.
+- **Cel shaded, warm colours, lighting and shading.** Golden-hour sun through dusty
+  haze, lilac ambient shadows, a two-band toon shader (`shaders/toon.gdshader`) and a
+  screen-space ink outline (`shaders/outline_post.gdshader`).
+- **Grabbable trash has no ink outline.** Everything with a black border is scenery;
+  everything without one can be picked up. The outline shader skips pixels that write
+  roughness 0, and trash materials do (`Toon.NoOutline`).
 - **Trash, and loads of it:** styrofoam cups, crumpled soda cans, plastic bottles,
   plastic bags, snack wrappers, glass bottles, juice boxes, pizza boxes, crumpled
-  newspaper, takeout boxes and cardboard boxes. Cans are crushed differently. The
-  block looks like a fleet of garbage trucks exploded: about 30 knee-to-waist-high
-  mounds with litter sprayed around them, plus loose litter everywhere. That's roughly
-  28,000 pieces on the default **Insane** setting. **Esc → Trash amount** switches
-  between Cozy (~2.5k), Lots (~10k), Insane (~28k) and Ridiculous (~60k), and
-  rebuilds the block.
+  newspaper, takeout boxes and cardboard boxes. Cans are crushed differently. On top of
+  the mountain sit about 45 truckloads tipped along the road's edge and down the slopes,
+  plus loose trash all over. That's roughly 45,000 grabbable pieces on the default
+  **Insane** setting. **Esc → Trash amount** switches between Cozy (~4.5k), Lots (~18k),
+  Insane (~45k) and Ridiculous (~100k), and rebuilds the level.
 - **Upgradeable bag** that stores trash. It visibly swells as it fills.
 - **Tongs / grabber: satisfying, with good physics.**
   - A sphere-cast aim assist highlights what you can reach.
@@ -97,7 +104,7 @@ Upgrades (`scripts/Core/GameState.cs`):
 - **Snappy Spring:** how fast the tongs shoot out and reel in
 - **Comfy Shoes:** walk speed
 
-The HUD shows how tidy the block is, with a toast at each milestone. Want more?
+The HUD shows how much of the mountain you've cleared, with a toast at each milestone. Want more?
 **Esc → Call in another garbage truck** dumps two more heaps somewhere away from you.
 Light pieces get pushed around by the odd gust of wind (`scripts/Trash/WindSystem.cs`).
 Money, bag and upgrades save to `user://save.json`. The trash itself is generated
@@ -137,12 +144,12 @@ a decent GPU.
 
 ```
 scenes/Main.tscn            entry scene (just runs Main.cs)
-shaders/                    toon, ink outline, hover glow
+shaders/                    toon, ink outline, hover glow, landfill surface
 scripts/Core/               Main (level assembly), GameState (economy + save), input, layers
 scripts/Player/             PlayerController, Grabber (grab/hold/throw/bag), Tongs, BagView
 scripts/Trash/              TrashField (spawning + dormant/active streaming), TrashItem (physics + hold spring),
                             TrashFactory + TrashVariant (shared placeholder looks), catalog, wind
-scripts/World/              CityBuilder (procedural block), RecyclingStation
+scripts/World/              Landfill (terrain, road, props, kites), RecyclingStation
 scripts/UI/                 Hud (prompts, bag, money, toasts, shop, pause), theme, crosshair
 scripts/Audio/Sfx.cs        synthesised placeholder sound effects and ambience
 assets/                     drop-in folder for your models and audio
@@ -155,8 +162,8 @@ priority.
 ## Ideas for next steps
 
 - Swap in real trash, tong and bag models (see `assets/README.md`).
-- Day/night cycle with the street lamps fading in.
-- Neighbours who wave, comment or tip you for a clean street.
-- A "cleanliness" meter per street that brightens the area (more flowers, birds).
+- Day/night cycle with work lights on the trucks.
+- Waste pickers and dump-truck drivers to chat with, trade with or get tips from.
+- The mountain visibly shrinking or greening over as areas get cleared.
 - Rare finds: lost keys, a vintage bottle cap, a soggy concert ticket.
 - Gamepad support and rebinding UI.

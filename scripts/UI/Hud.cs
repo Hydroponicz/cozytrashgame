@@ -7,7 +7,16 @@ namespace CozyTrash;
 public partial class Hud : CanvasLayer
 {
     public PlayerController Player { get; set; }
-    public RecyclingStation Station { get; set; }
+    public System.Collections.Generic.List<RecyclingStation> Stations { get; set; } = new();
+
+    bool NearStation
+    {
+        get
+        {
+            foreach (var s in Stations) if (s != null && s.PlayerInRange) return true;
+            return false;
+        }
+    }
     public TrashField Field { get; set; }
 
     GameState G => GameState.Instance;
@@ -165,7 +174,7 @@ public partial class Hud : CanvasLayer
             return;
         }
         float t = Field.Tidied;
-        _tidyLabel.Text = $"Block tidied  {t * 100f:0.0}%   ({Field.Remaining:N0} left)";
+        _tidyLabel.Text = $"Mountain cleared  {t * 100f:0.0}%   ({Field.Remaining:N0} left)";
         _tidyBar.Value = t;
 
         int[] marks = { 10, 25, 50, 75, 90, 100 };
@@ -174,8 +183,8 @@ public partial class Hud : CanvasLayer
         if (_tidyMilestone == int.MinValue) { _tidyMilestone = reached; return; } // no toast on first count
         if (reached > _tidyMilestone)
         {
-            Toast(marks[reached] >= 100 ? "The whole block is spotless! You're a neighbourhood hero." :
-                $"The block is {marks[reached]}% tidier. The neighbours are noticing!", 4);
+            Toast(marks[reached] >= 100 ? "Every last scrap is gone. You moved a mountain!" :
+                $"{marks[reached]}% of the mountain cleared. The kites are getting worried.", 4);
             Sfx.Play(Sound.Purchase, -8f, 0f);
         }
         _tidyMilestone = reached; // also drops back down when more trash gets dumped
@@ -413,7 +422,7 @@ public partial class Hud : CanvasLayer
         if (e.IsActionPressed(GameInput.Interact))
         {
             if (_shopOpen) { CloseShop(); GetViewport().SetInputAsHandled(); return; }
-            if (Station != null && Station.PlayerInRange && Player.Grabber.Held == null)
+            if (NearStation && Player.Grabber.Held == null)
             {
                 OpenShop();
                 GetViewport().SetInputAsHandled();
@@ -467,7 +476,7 @@ public partial class Hud : CanvasLayer
             _hintLabel.Text = "";
         }
 
-        _promptLabel.Text = Station != null && Station.PlayerInRange && grab.Held == null
+        _promptLabel.Text = NearStation && grab.Held == null
             ? "[E] Recycling Center  ·  sell & upgrade"
             : "";
     }
