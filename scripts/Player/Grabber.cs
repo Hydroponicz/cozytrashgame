@@ -49,6 +49,7 @@ public partial class Grabber : Node3D
     double _stateTime;
     float _chompTimer;
     bool _homeClicked = true;
+    int _dormantPickTick;
 
     // reach springs (critically damped)
     float _ext, _extVel;
@@ -140,6 +141,16 @@ public partial class Grabber : Node3D
     void UpdateHover(bool inputOn)
     {
         TrashItem best = inputOn ? FindTarget() : null;
+
+        // Inside a huge mound the piece you're aiming at may still be dormant (just a
+        // MultiMesh instance). Every few ticks, ask the field to wake it up for us.
+        if (best == null && inputOn && TrashField.Instance != null && ++_dormantPickTick % 4 == 0)
+        {
+            var from = _cam.GlobalPosition;
+            var fwd = -_cam.GlobalBasis.Z;
+            var t = TrashField.Instance.PromoteAlongRay(from, fwd, Reach);
+            if (t != null && LineOfSight(GetWorld3D().DirectSpaceState, from, t)) best = t;
+        }
         if (best == Hover) return;
         if (Hover != null && IsInstanceValid(Hover)) Hover.SetHighlighted(false);
         Hover = best;

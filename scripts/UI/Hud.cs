@@ -158,8 +158,14 @@ public partial class Hud : CanvasLayer
     void OnFieldChanged()
     {
         if (Field == null || Field.TotalSpawned == 0) return;
+        if (Field.IsGenerating)
+        {
+            _tidyLabel.Text = $"Garbage trucks arriving...  {Field.Remaining:N0}";
+            _tidyBar.Value = 0;
+            return;
+        }
         float t = Field.Tidied;
-        _tidyLabel.Text = $"Block tidied  {Mathf.FloorToInt(t * 100)}%   ({Field.Remaining} left)";
+        _tidyLabel.Text = $"Block tidied  {t * 100f:0.0}%   ({Field.Remaining:N0} left)";
         _tidyBar.Value = t;
 
         int[] marks = { 10, 25, 50, 75, 90, 100 };
@@ -290,7 +296,7 @@ public partial class Hud : CanvasLayer
 
     void BuildPause()
     {
-        _pause = Place(new PanelContainer { Visible = false }, new Vector2(0.5f, 0.5f), new Vector2(-270, -360), new Vector2(270, 360));
+        _pause = Place(new PanelContainer { Visible = false }, new Vector2(0.5f, 0.5f), new Vector2(-290, -385), new Vector2(290, 385));
         _root.AddChild(_pause);
         var vb = new VBoxContainer();
         vb.AddThemeConstantOverride("separation", 14);
@@ -321,6 +327,16 @@ public partial class Hud : CanvasLayer
         vb.AddChild(GraphicsRow("Anti-aliasing", GraphicsSettings.AaNames, (int)G.AntiAliasing, i => G.AntiAliasing = (AaMode)i));
         vb.AddChild(GraphicsRow("Upscaling", GraphicsSettings.UpscaleNames, (int)G.Upscaling, i => G.Upscaling = (UpscaleMode)i));
         vb.AddChild(new HSeparator());
+
+        vb.AddChild(GraphicsRow("Trash amount", TrashField.AmountNames, (int)G.TrashAmount, i =>
+        {
+            // takes effect by rebuilding the block
+            G.TrashAmount = (TrashAmount)i;
+            G.Save();
+            GetTree().Paused = false;
+            Input.MouseMode = Input.MouseModeEnum.Captured;
+            GetTree().CallDeferred(SceneTree.MethodName.ReloadCurrentScene);
+        }));
 
         var dump = new Button { Text = "Call in another garbage truck" };
         dump.Pressed += () =>

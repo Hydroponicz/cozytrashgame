@@ -29,7 +29,7 @@ public partial class Main : Node3D
         var player = new PlayerController { Name = "Player", Position = city.PlayerSpawn };
         AddChild(player);
 
-        var trash = new TrashField { Name = "Trash", Areas = city.SpawnAreas, Player = player, Seed = CitySeed };
+        var trash = new TrashField { Name = "Trash", Areas = city.SpawnAreas, Player = player, Seed = CitySeed, Amount = GameState.Instance.TrashAmount };
         AddChild(trash);
         // pulling something out of a heap lets the rest of the heap tumble
         player.Grabber.Grabbed += t => trash.WakeAround(t.GlobalPosition, 0.7f);

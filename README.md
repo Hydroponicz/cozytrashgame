@@ -43,8 +43,11 @@ recycling stand to get paid on the spot.
 - **Trash, and loads of it:** styrofoam cups, crumpled soda cans, plastic bottles,
   plastic bags, snack wrappers, glass bottles, juice boxes, pizza boxes, crumpled
   newspaper, takeout boxes and cardboard boxes. Cans are crushed differently. The
-  block looks like a fleet of garbage trucks exploded: about 15 big heaps with litter
-  sprayed around them, plus loose litter everywhere, roughly 3,500 pieces in all.
+  block looks like a fleet of garbage trucks exploded: about 30 knee-to-waist-high
+  mounds with litter sprayed around them, plus loose litter everywhere. That's roughly
+  28,000 pieces on the default **Insane** setting. **Esc → Trash amount** switches
+  between Cozy (~2.5k), Lots (~10k), Insane (~28k) and Ridiculous (~60k), and
+  rebuilds the block.
 - **Upgradeable bag** that stores trash. It visibly swells as it fills.
 - **Tongs / grabber: satisfying, with good physics.**
   - A sphere-cast aim assist highlights what you can reach.
@@ -100,28 +103,35 @@ Light pieces get pushed around by the odd gust of wind (`scripts/Trash/WindSyste
 Money, bag and upgrades save to `user://save.json`. The trash itself is generated
 fresh each session.
 
-## Performance: how thousands of pieces stay cheap
+## Performance: how tens of thousands of pieces stay cheap
 
-`scripts/Trash/TrashField.cs` owns every piece of trash as a lightweight record.
+`scripts/Trash/TrashField.cs` owns every piece of trash as a small record.
 
-- **Dormant pieces** (beyond about 9.5 m) have no node and no physics body. They're
-  drawn with one shared `MultiMesh` per model part, about a hundred draw calls in
-  total however much trash there is. They don't cast shadows.
-- **Active pieces** (near you) are promoted to real `RigidBody3D`s, at most 40 every
-  few physics ticks. When a piece is far away again and asleep, it's demoted back to
-  the MultiMesh where it came to rest. There are at most 380 active pieces.
-- **Bodies spawn asleep**, so a heap costs almost nothing until you disturb it.
-  Grabbing something out of a heap wakes its neighbours so they tumble.
-- **Shared looks:** each kind has about 6 pre-built variants, so meshes, materials
-  and collision shapes are shared rather than per item.
+- **Dormant pieces** have no node and no physics body. They're drawn as instances of
+  a MultiMesh, using a merged **low-poly** version of their variant (one mesh, colours
+  baked into vertices, about 40 triangles). MultiMeshes are split into 40 m regions, so
+  trash behind you is frustum-culled. Dormant trash casts no shadows.
+- **Active pieces** are real `RigidBody3D`s. The **nearest** dormant pieces are
+  promoted first, at most 400 at a time. When the budget is full, the farthest
+  sleeping body is swapped out for a closer piece. When you aim the tongs at a dormant
+  piece (e.g. deep in a mound), it's promoted on the spot so it's always grabbable.
+  Bodies that are far away and asleep are demoted back to the MultiMesh where they
+  came to rest.
+- **Bodies spawn asleep**, so a mound costs almost nothing until you disturb it.
+  Grabbing from a mound wakes the neighbours so they tumble.
+- **Shared looks:** each kind has 5–9 pre-built variants (full-detail for physics,
+  low-poly for far away), so meshes, materials and collision shapes are shared.
 - **No per-frame code when idle:** items run `_PhysicsProcess` only while awake and
   `_Process` only while flying into the bag. Only active pieces within 7 m cast shadows.
-- **Heaps stack on a small height field** at generation, so pieces rest on top of
-  each other instead of overlapping and exploding apart when they wake up.
+- **Generation is spread over physics ticks** (1,500 placements per tick), so even
+  the Ridiculous setting doesn't freeze the game; you watch the trucks arrive. Mounds
+  stack on a temporary height field so pieces rest on each other instead of
+  overlapping, and that memory is freed afterwards.
 
-Tune it with the exported values on `TrashField` (`BlastCount`, `MinPerBlast` /
-`MaxPerBlast`, `LooseLitter`, `ActiveRadius`, `MaxActive`, `ShadowRadius`). They're
-set in code from `Main.cs`.
+Tune it with the exported values on `TrashField` (`ActiveRadius`, `MaxActive`,
+`ShadowRadius`, `GenerationBudget`) and the `Preset()` table for the amounts.
+Ridiculous puts roughly 2–3 million triangles of dormant trash on screen, so it needs
+a decent GPU.
 
 ## Project layout
 

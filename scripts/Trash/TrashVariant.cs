@@ -26,6 +26,12 @@ public sealed class TrashVariant
     public TrashKind Kind;
     public int Index;
     public readonly List<TrashPart> Parts = new();
+
+    /// <summary>
+    /// What a dormant (far, non-physical) copy is drawn with: for placeholders one merged
+    /// low-poly, vertex-coloured mesh; for your own models the same parts as up close.
+    /// </summary>
+    public readonly List<TrashPart> DormantParts = new();
     public readonly List<RestPose> Poses = new();
     public Shape3D Shape;
     public Vector3 GripPoint;

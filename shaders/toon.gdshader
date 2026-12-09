@@ -24,6 +24,11 @@ uniform float shine_size : hint_range(0.0, 1.0) = 0.25;
 uniform vec4 emission : source_color = vec4(0.0, 0.0, 0.0, 1.0);
 uniform float emission_energy = 0.0;
 
+// Vertex / MultiMesh colours are authored as sRGB, like the albedo uniform.
+vec3 srgb_to_linear(vec3 c) {
+	return mix(pow((c + 0.055) / 1.055, vec3(2.4)), c / 12.92, lessThan(c, vec3(0.04045)));
+}
+
 void vertex() {
 	UV *= uv_scale;
 }
@@ -31,7 +36,7 @@ void vertex() {
 void fragment() {
 	vec3 c = albedo.rgb * texture(albedo_texture, UV).rgb;
 	if (use_vertex_color) {
-		c *= COLOR.rgb;
+		c *= srgb_to_linear(COLOR.rgb);
 	}
 	ALBEDO = c;
 	ROUGHNESS = 1.0;
